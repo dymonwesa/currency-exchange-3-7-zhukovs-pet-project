@@ -13,6 +13,8 @@ public class ExchangeRateDAO{
         return  INSTANCE;
     }
 
+
+
 }
 
 

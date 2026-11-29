@@ -23,17 +23,6 @@ public class CurrencyDAO {
             WHERE code = ?;
             """;
 
-    public static final String FIND_BY_NAME = """
-            SELECT * 
-            FROM currencies
-            WHERE fullname= ?;
-            """;
-    public static final String FIND_BY_SIGN = """
-                    SELECT *
-                    FROM currencies
-                    WHERE sign = ?;
-            """;
-
     public static final String INSERT_CURRENCY = """
             INSERT INTO currencies(code, fullname, sign)
             VALUES (?, ?, ?);
