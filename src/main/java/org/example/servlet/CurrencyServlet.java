@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.example.dao.CurrencyDAO;
 import org.example.model.Currency;
+import org.example.util.ApiMessages;
 import org.example.util.ApiResponseUtil;
 
 import java.io.IOException;
@@ -21,10 +22,6 @@ import java.util.Optional;
         "/currencies"
 })
 public class CurrencyServlet extends HttpServlet {
-    private static final String NOT_FOUND_MESSAGE = "Валюта не найдена.";
-    private static final String BAD_REQUEST_MESSAGE = "Неверный запрос.";
-    private static final String INCORRECT_PATH_MESSAGE = "Неверный путь.";
-    private static final String CURRENCY_ALREADY_EXISTS_MESSAGE = "Валюта уже существует.";
     private final CurrencyDAO currencyDAO = CurrencyDAO.getInstance();
     private final ApiResponseUtil apiResponseUtil = ApiResponseUtil.getInstance();
 
@@ -39,26 +36,46 @@ public class CurrencyServlet extends HttpServlet {
         if (servletPath.equals("/currencies")) {
             List<Currency> currencies = currencyDAO.findAll();
             String json = gson.toJson(currencies);
-            apiResponseUtil.sendSuccess(200, json, resp);
+            apiResponseUtil.sendSuccess(
+                    200,
+                    json,
+                    resp
+            );
             return;
         } else if (servletPath.equals("/currency")) {
 
             if (pathInfo == null || !pathInfo.matches("/[A-Za-z]{3}")) {
-                apiResponseUtil.sendError(400, BAD_REQUEST_MESSAGE, resp);
+                apiResponseUtil.sendError(
+                        400,
+                        ApiMessages.BAD_REQUEST,
+                        resp
+                );
                 return;
             } else {
                 Optional<Currency> currency = currencyDAO.findByCode(pathInfo.substring(1));
                 if (currency.isPresent()) {
                     String json = gson.toJson(currency.get());
-                    apiResponseUtil.sendSuccess(200, json, resp);
+                    apiResponseUtil.sendSuccess(
+                            200,
+                            json,
+                            resp
+                    );
                     return;
                 } else {
-                    apiResponseUtil.sendError(404, NOT_FOUND_MESSAGE, resp);
+                    apiResponseUtil.sendError(
+                            404,
+                            ApiMessages.NOT_FOUND,
+                            resp
+                    );
                     return;
                 }
             }
         } else {
-            apiResponseUtil.sendError(404, INCORRECT_PATH_MESSAGE, resp);
+            apiResponseUtil.sendError(
+                    404,
+                    ApiMessages.INCORRECT_PATH,
+                    resp
+            );
         }
 
 
@@ -67,7 +84,11 @@ public class CurrencyServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         if (!req.getServletPath().equals("/currencies")) {
-            apiResponseUtil.sendError(404, INCORRECT_PATH_MESSAGE, resp);
+            apiResponseUtil.sendError(
+                    404,
+                    ApiMessages.INCORRECT_PATH,
+                    resp
+            );
             return;
         }
         resp.setCharacterEncoding("UTF-8");
@@ -79,23 +100,39 @@ public class CurrencyServlet extends HttpServlet {
 
         if (name == null || code == null || sign == null ||
                 name.isBlank() || code.isBlank() || sign.isBlank()) {
-            apiResponseUtil.sendError(400, BAD_REQUEST_MESSAGE, resp);
+            apiResponseUtil.sendError(
+                    400,
+                    ApiMessages.BAD_REQUEST,
+                    resp
+            );
             return;
         }
         if (!code.matches("[A-Za-z]{3}")){
-            apiResponseUtil.sendError(400, BAD_REQUEST_MESSAGE, resp);
+            apiResponseUtil.sendError(
+                    400,
+                    ApiMessages.BAD_REQUEST,
+                    resp
+            );
             return;
         }
         Currency saveCurrency = new Currency(0, code, name,sign);
         if (currencyDAO.isCurrencyExists(saveCurrency)) {
-            apiResponseUtil.sendError(409, CURRENCY_ALREADY_EXISTS_MESSAGE, resp);
+            apiResponseUtil.sendError(
+                    409,
+                    ApiMessages.CURRENCY_ALREADY_EXISTS,
+                    resp
+            );
             return;
         }
         try {
             Currency resultCurrency = currencyDAO.save(saveCurrency);
             Gson gson = new Gson();
             String json = gson.toJson(resultCurrency);
-            apiResponseUtil.sendSuccess(201, json, resp);
+            apiResponseUtil.sendSuccess(
+                    201,
+                    json,
+                    resp
+            );
 
         } catch (RuntimeException e) {
 
