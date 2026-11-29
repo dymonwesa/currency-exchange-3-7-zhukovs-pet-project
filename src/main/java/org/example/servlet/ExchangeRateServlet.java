@@ -39,7 +39,9 @@ public class ExchangeRateServlet extends HttpServlet {
                         ApiMessages.BAD_REQUEST,
                         resp
                 );
+                return;
             }
+
 
 
         }

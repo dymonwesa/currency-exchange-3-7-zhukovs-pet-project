@@ -6,7 +6,7 @@ public final class ApiMessages {
         }
 
         public static final String BAD_REQUEST = "Неверный запрос.";
-        public static final String NOT_FOUND = "Ресурс не найден.";
+        public static final String RESOURCE_NOT_FOUND = "Ресурс не найден.";
         public static final String INCORRECT_PATH = "Неверный путь.";
         public static final String CURRENCY_NOT_FOUND = "Валюта не найдена.";
         public static final String CURRENCY_ALREADY_EXISTS = "Валюта с таким кодом уже существует.";

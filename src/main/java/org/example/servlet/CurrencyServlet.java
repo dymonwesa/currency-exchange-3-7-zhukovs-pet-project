@@ -64,7 +64,7 @@ public class CurrencyServlet extends HttpServlet {
                 } else {
                     apiResponseUtil.sendError(
                             404,
-                            ApiMessages.NOT_FOUND,
+                            ApiMessages.CURRENCY_NOT_FOUND,
                             resp
                     );
                     return;
@@ -73,7 +73,7 @@ public class CurrencyServlet extends HttpServlet {
         } else {
             apiResponseUtil.sendError(
                     404,
-                    ApiMessages.INCORRECT_PATH,
+                    ApiMessages.RESOURCE_NOT_FOUND,
                     resp
             );
         }
