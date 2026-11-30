@@ -10,5 +10,5 @@ public final class ApiMessages {
         public static final String INCORRECT_PATH = "Неверный путь.";
         public static final String CURRENCY_NOT_FOUND = "Валюта не найдена.";
         public static final String CURRENCY_ALREADY_EXISTS = "Валюта с таким кодом уже существует.";
-
+        public static final String EXCHANGE_RATE_NOT_FOUND =  "Обменный курс не найден.";
 }

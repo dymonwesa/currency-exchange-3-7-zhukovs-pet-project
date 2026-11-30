@@ -1,455 +1,722 @@
 
 
-========== ./src/main/java/org/example/servlet/CurrencyServlet.java ==========
+    ========== ./src/main/java/org/example/servlet/CurrencyServlet.java ==========
 
-package org.example.servlet;
+    package org.example.servlet;
 
-import com.google.gson.Gson;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import org.example.dao.CurrencyDAO;
-import org.example.model.Currency;
-import org.example.util.ApiResponseUtil;
+    import com.google.gson.Gson;
+    import jakarta.servlet.ServletException;
+    import jakarta.servlet.annotation.WebServlet;
+    import jakarta.servlet.http.HttpServlet;
+    import jakarta.servlet.http.HttpServletRequest;
+    import jakarta.servlet.http.HttpServletResponse;
+    import org.example.dao.CurrencyDAO;
+    import org.example.model.Currency;
+    import org.example.util.ApiMessages;
+    import org.example.util.ApiResponseUtil;
 
-import java.io.IOException;
-import java.util.List;
-import java.util.Optional;
+    import java.io.IOException;
+    import java.sql.SQLException;
+    import java.util.List;
+    import java.util.Optional;
 
 
-@WebServlet(urlPatterns = {
-        "/currency/*",
-        "/currencies"
-})
-public class CurrencyServlet extends HttpServlet {
-    private static final String NOT_FOUND_MESSAGE = "Валюта не найдена.";
-    private static final String BAD_REQUEST_MESSAGE = "Неверный запрос.";
-    private static final String INCORRECT_PATH_MESSAGE = "Неверный путь.";
-    private static final String CURRENCY_ALREADY_EXISTS_MESSAGE = "Валюта уже существует.";
-    private final CurrencyDAO currencyDAO = CurrencyDAO.getInstance();
-    private final ApiResponseUtil apiResponseUtil = ApiResponseUtil.getInstance();
+    @WebServlet(urlPatterns = {
+            "/currency/*",
+            "/currencies"
+    })
+    public class CurrencyServlet extends HttpServlet {
+        private final CurrencyDAO currencyDAO = CurrencyDAO.getInstance();
+        private final ApiResponseUtil apiResponseUtil = ApiResponseUtil.getInstance();
 
-    @Override
-    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        resp.setCharacterEncoding("UTF-8");
-        resp.setContentType("application/json; charset=UTF-8");
+        @Override
+        protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+            resp.setCharacterEncoding("UTF-8");
+            resp.setContentType("application/json; charset=UTF-8");
 
-       Gson gson = new Gson();
-        String servletPath = req.getServletPath();
-        String pathInfo = req.getPathInfo();
-        if (servletPath.equals("/currencies")) {
-            List<Currency> currencies = currencyDAO.findAll();
-            String json = gson.toJson(currencies);
-            apiResponseUtil.sendSuccess(200, json, resp);
-            return;
-        } else if (servletPath.equals("/currency")) {
-
-            if (pathInfo == null || !pathInfo.matches("/[A-Za-z]{3}")) {
-                apiResponseUtil.sendError(400, BAD_REQUEST_MESSAGE, resp);
+           Gson gson = new Gson();
+            String servletPath = req.getServletPath();
+            String pathInfo = req.getPathInfo();
+            if (servletPath.equals("/currencies")) {
+                List<Currency> currencies = currencyDAO.findAll();
+                String json = gson.toJson(currencies);
+                apiResponseUtil.sendSuccess(
+                        200,
+                        json,
+                        resp
+                );
                 return;
-            } else {
-                Optional<Currency> currency = currencyDAO.findByCode(pathInfo.substring(1));
-                if (currency.isPresent()) {
-                    String json = gson.toJson(currency.get());
-                    apiResponseUtil.sendSuccess(200, json, resp);
+            } else if (servletPath.equals("/currency")) {
+
+                if (pathInfo == null || !pathInfo.matches("/[A-Za-z]{3}")) {
+                    apiResponseUtil.sendError(
+                            400,
+                            ApiMessages.BAD_REQUEST,
+                            resp
+                    );
                     return;
                 } else {
-                    apiResponseUtil.sendError(404, NOT_FOUND_MESSAGE, resp);
+                    Optional<Currency> currency = currencyDAO.findByCode(pathInfo.substring(1));
+                    if (currency.isPresent()) {
+                        String json = gson.toJson(currency.get());
+                        apiResponseUtil.sendSuccess(
+                                200,
+                                json,
+                                resp
+                        );
+                        return;
+                    } else {
+                        apiResponseUtil.sendError(
+                                404,
+                                ApiMessages.CURRENCY_NOT_FOUND,
+                                resp
+                        );
+                        return;
+                    }
+                }
+            } else {
+                apiResponseUtil.sendError(
+                        404,
+                        ApiMessages.RESOURCE_NOT_FOUND,
+                        resp
+                );
+            }
+
+
+
+        }
+        @Override
+        protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+            if (!req.getServletPath().equals("/currencies")) {
+                apiResponseUtil.sendError(
+                        404,
+                        ApiMessages.INCORRECT_PATH,
+                        resp
+                );
+                return;
+            }
+            resp.setCharacterEncoding("UTF-8");
+            resp.setContentType("application/json; charset=UTF-8");
+            req.setCharacterEncoding("UTF-8");
+            String name = req.getParameter("name");
+            String code = req.getParameter("code");
+            String sign = req.getParameter("sign");
+
+            if (name == null || code == null || sign == null ||
+                    name.isBlank() || code.isBlank() || sign.isBlank()) {
+                apiResponseUtil.sendError(
+                        400,
+                        ApiMessages.BAD_REQUEST,
+                        resp
+                );
+                return;
+            }
+            if (!code.matches("[A-Za-z]{3}")){
+                apiResponseUtil.sendError(
+                        400,
+                        ApiMessages.BAD_REQUEST,
+                        resp
+                );
+                return;
+            }
+            Currency saveCurrency = new Currency(0, code, name,sign);
+            if (currencyDAO.isCurrencyExists(saveCurrency)) {
+                apiResponseUtil.sendError(
+                        409,
+                        ApiMessages.CURRENCY_ALREADY_EXISTS,
+                        resp
+                );
+                return;
+            }
+            try {
+                Currency resultCurrency = currencyDAO.save(saveCurrency);
+                Gson gson = new Gson();
+                String json = gson.toJson(resultCurrency);
+                apiResponseUtil.sendSuccess(
+                        201,
+                        json,
+                        resp
+                );
+
+            } catch (RuntimeException e) {
+
+                if (e.getCause() instanceof SQLException sqlException
+                        && "23505".equals(sqlException.getSQLState())) {
+
+                    apiResponseUtil.sendError(
+                            409,
+                            "Валюта с таким кодом уже существует.",
+                            resp
+                    );
                     return;
                 }
+
+                throw e;
             }
-        } else {
-            apiResponseUtil.sendError(404, INCORRECT_PATH_MESSAGE, resp);
-        }
 
 
 
-    }
-    @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        if (!req.getServletPath().equals("/currencies")) {
-            apiResponseUtil.sendError(404, INCORRECT_PATH_MESSAGE, resp);
-            return;
-        }
-        resp.setCharacterEncoding("UTF-8");
-        resp.setContentType("application/json; charset=UTF-8");
-        req.setCharacterEncoding("UTF-8");
-        String name = req.getParameter("name");
-        String code = req.getParameter("code");
-        String sign = req.getParameter("sign");
-
-        if (name == null || code == null || sign == null ||
-                name.isBlank() || code.isBlank() || sign.isBlank()) {
-            apiResponseUtil.sendError(400, BAD_REQUEST_MESSAGE, resp);
-            return;
-        }
-        Currency saveCurrency = new Currency(0, code, name,sign);
-        if (currencyDAO.isCurrencyExists(saveCurrency)) {
-            apiResponseUtil.sendError(409, CURRENCY_ALREADY_EXISTS_MESSAGE, resp);
-            return;
-        }
-        Currency resultCurrency = currencyDAO.save(saveCurrency);
-        Gson gson = new Gson();
-        String json = gson.toJson(resultCurrency);
-        apiResponseUtil.sendSuccess(201, json, resp);
-
-
-    }
-
-}
-
-
-========== ./src/main/java/org/example/util/ApiResponseUtil.java ==========
-
-package org.example.util;
-
-import com.google.gson.Gson;
-import jakarta.servlet.http.HttpServletResponse;
-
-import java.io.IOException;
-import java.io.PrintWriter;
-import java.util.HashMap;
-import java.util.Map;
-
-public class ApiResponseUtil {
-
-    private static final ApiResponseUtil INSTANCE = new ApiResponseUtil(); // del mb
-
-    public static ApiResponseUtil getInstance(){
-        return INSTANCE;
-    }
-
-    public void sendError(int status, String message, HttpServletResponse resp) throws IOException {
-        Map<String, String> map = new HashMap<>();
-        resp.setStatus(status);
-        map.put("message", message);
-        PrintWriter writer = resp.getWriter();
-        Gson gson = new Gson();
-        writer.write(gson.toJson(map));
-
-    }
-
-    public void sendSuccess(int status, String json, HttpServletResponse resp) throws IOException {
-        resp.setStatus(status);
-        PrintWriter writer = resp.getWriter();
-        writer.write(json);
-
-    }
-
-
-
-
-
-
-}
-
-
-========== ./src/main/java/org/example/util/ConnectionManager.java ==========
-
-package org.example.util;
-
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-
-public class ConnectionManager {
-
-    public static final String URL_KEY = "db.url";
-    public static final String USER_KEY = "db.user";
-    public static final String PASSWORD_KEY = "db.password";
-
-
-    private ConnectionManager(){}
-
-    static {
-        loadDriver();
-    }
-
-    private static void loadDriver() {
-        try{
-            Class.forName("org.postgresql.Driver");
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
-        }
-    }
-    public static Connection get(){
-        try{
-            return DriverManager.getConnection(
-                    PropertiesUtil.get(URL_KEY),
-                    PropertiesUtil.get(USER_KEY),
-                    PropertiesUtil.get(PASSWORD_KEY)
-
-            );
-    } catch (SQLException e) {
-            throw new RuntimeException(e);
-        }
-    }
-}
-
-
-========== ./src/main/java/org/example/util/PropertiesUtil.java ==========
-
-package org.example.util;
-
-import javax.management.RuntimeMBeanException;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.Properties;
-
-public class PropertiesUtil {
-    public static final Properties PROPERTIES = new Properties();
-
-    static {
-        loadProperties();
-    }
-
-    private PropertiesUtil(){
-
-    }
-
-    private static void loadProperties() {
-        try (var inputStream = PropertiesUtil.class.getClassLoader().getResourceAsStream("application.properties")) {
-        PROPERTIES.load(inputStream);
-        } catch (IOException e){
-            throw new RuntimeException(e);
         }
 
     }
 
-    public static String get(String key){
-        return PROPERTIES.getProperty(key);
-    }
+
+    ========== ./src/main/java/org/example/servlet/ExchangeRateServlet.java ==========
+
+    package org.example.servlet;
+
+    import com.google.gson.Gson;
+    import jakarta.servlet.ServletException;
+    import jakarta.servlet.annotation.WebServlet;
+    import jakarta.servlet.http.HttpServlet;
+    import jakarta.servlet.http.HttpServletRequest;
+    import jakarta.servlet.http.HttpServletResponse;
+    import org.example.dao.CurrencyDAO;
+    import org.example.dao.ExchangeRateDAO;
+    import org.example.util.ApiMessages;
+    import org.example.util.ApiResponseUtil;
+
+    import java.io.IOException;
+
+    @WebServlet(urlPatterns = {
+            "/exchangeRate/*",
+            "/exchangeRates"
+    })
+    public class ExchangeRateServlet extends HttpServlet {
+        private static final ExchangeRateServlet INSTANCE = new ExchangeRateServlet();
 
 
-}
+        private final CurrencyDAO currencyDAO = CurrencyDAO.getInstance();
+        private final ApiResponseUtil apiResponseUtil = ApiResponseUtil.getInstance();
+        private final ExchangeRateDAO exchangeRateDAO = ExchangeRateDAO.getInstance();
 
+        @Override
+        protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+            req.setCharacterEncoding("UTF-8");
+            resp.setCharacterEncoding("UTF-8");
+            resp.setContentType("application/json; charset=UTF-8");
+            String servletPath = req.getServletPath();
+            String pathInfo = req.getPathInfo();
+            Gson gson = new Gson();
 
-========== ./src/main/java/org/example/dao/CurrencyDAO.java ==========
-
-package org.example.dao;
-
-import org.example.model.Currency;
-import org.example.util.ConnectionManager;
-
-import java.sql.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-
-public class CurrencyDAO implements Dao<Integer, Currency> {
-
-    private static final CurrencyDAO INSTANCE = new CurrencyDAO();
-
-    public static final String FIND_ALL = """
-            SELECT *
-            FROM currencies;
-            """;
-
-    public static final String FIND_BY_CODE = """
-            SELECT *
-            FROM currencies
-            WHERE code = ?;
-            """;
-
-    public static final String FIND_BY_NAME = """
-            SELECT * 
-            FROM currencies
-            WHERE fullname= ?;
-            """;
-    public static final String FIND_BY_SIGN = """
-            SELECT *
-            FROM currencies
-            WHERE sign = ?;
-    """;
-
-    public static final String INSERT_CURRENCY = """
-            INSERT INTO currencies(code, fullname, sign)
-            VALUES (?, ?, ?);
-            """;
-
-    private CurrencyDAO() {
-    }
-
-
-    public boolean isCurrencyExists(Currency currency) {
-        try (var connection = ConnectionManager.get();
-        var findByNameStatement = connection.prepareStatement(FIND_BY_NAME);
-        var findByCodeStatement = connection.prepareStatement(FIND_BY_CODE)) {
-            findByNameStatement.setString(1, currency.getFullname());
-            ResultSet resultByNameSet= findByNameStatement.executeQuery();
-            findByCodeStatement.setString(1, currency.getCode());
-            ResultSet resultByCodeSet = findByCodeStatement.executeQuery();
-
-            if (resultByNameSet.next()) {
-            return true;
-        } else if (resultByCodeSet.next()){
-                return true;
+            if (servletPath.equals("/exchangeRates")) {
+                String json = gson.toJson(exchangeRateDAO.findAll());
+                apiResponseUtil.sendSuccess(
+                        200,
+                        json,
+                        resp
+                );
+                return;
+            } else if  (servletPath.equals("/exchangeRate")) {
+                if (pathInfo == null || !pathInfo.matches("/[a-zA-Z]{6}")) {
+                    apiResponseUtil.sendError(
+                            400,
+                            ApiMessages.BAD_REQUEST,
+                            resp
+                    );
+                    return;
+                }
+                pathInfo = pathInfo.substring(1);
+                String baseCurrencyCode = pathInfo.substring(0, 3);
+                String targetCurrencyCode = pathInfo.substring(3, 6);
+                String json = gson.toJson(exchangeRateDAO.findByCodes(baseCurrencyCode, targetCurrencyCode));
+                apiResponseUtil.sendSuccess(
+                        200,
+                        json,
+                        resp
+                );
+                return;
             }
+        }
+
+        @Override
+        protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {}
+    }
+
+    ========== ./src/main/java/org/example/util/ApiResponseUtil.java ==========
+
+    package org.example.util;
+
+    import com.google.gson.Gson;
+    import jakarta.servlet.http.HttpServletResponse;
+
+    import java.io.IOException;
+    import java.io.PrintWriter;
+    import java.util.HashMap;
+    import java.util.Map;
+
+    public class ApiResponseUtil {
+
+        private static final ApiResponseUtil INSTANCE = new ApiResponseUtil(); // del mb
+
+        public static ApiResponseUtil getInstance(){
+            return INSTANCE;
+        }
+
+        public void sendError(int status, String message, HttpServletResponse resp) throws IOException {
+            Map<String, String> map = new HashMap<>();
+            resp.setStatus(status);
+            map.put("message", message);
+            PrintWriter writer = resp.getWriter();
+            Gson gson = new Gson();
+            writer.write(gson.toJson(map));
+
+        }
+
+        public void sendSuccess(int status, String json, HttpServletResponse resp) throws IOException {
+            resp.setStatus(status);
+            PrintWriter writer = resp.getWriter();
+            writer.write(json);
+
+        }
+
+
+
+
+
+
+    }
+
+
+    ========== ./src/main/java/org/example/util/ConnectionManager.java ==========
+
+    package org.example.util;
+
+    import java.sql.Connection;
+    import java.sql.DriverManager;
+    import java.sql.SQLException;
+
+    public class ConnectionManager {
+
+        public static final String URL_KEY = "db.url";
+        public static final String USER_KEY = "db.user";
+        public static final String PASSWORD_KEY = "db.password";
+
+
+        private ConnectionManager(){}
+
+        static {
+            loadDriver();
+        }
+
+        private static void loadDriver() {
+            try{
+                Class.forName("org.postgresql.Driver");
+            } catch (ClassNotFoundException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        public static Connection get(){
+            try{
+                return DriverManager.getConnection(
+                        PropertiesUtil.get(URL_KEY),
+                        PropertiesUtil.get(USER_KEY),
+                        PropertiesUtil.get(PASSWORD_KEY)
+
+                );
         } catch (SQLException e) {
-            throw new RuntimeException(e);
+                throw new RuntimeException(e);
+            }
         }
-        return false;
     }
 
-    @Override
-    public List<Currency> findAll() {
-        List<Currency> currencies = new ArrayList<>();
-        try (var connection = ConnectionManager.get();
-             var preparedStatement = connection.prepareStatement(FIND_ALL);
-             var resultSet = preparedStatement.executeQuery()) {
 
+    ========== ./src/main/java/org/example/util/PropertiesUtil.java ==========
+
+    package org.example.util;
+
+    import javax.management.RuntimeMBeanException;
+    import java.io.IOException;
+    import java.io.InputStream;
+    import java.util.Properties;
+
+    public class PropertiesUtil {
+        public static final Properties PROPERTIES = new Properties();
+
+        static {
+            loadProperties();
+        }
+
+        private PropertiesUtil(){
+
+        }
+
+        private static void loadProperties() {
+            try (var inputStream = PropertiesUtil.class.getClassLoader().getResourceAsStream("application.properties")) {
+            PROPERTIES.load(inputStream);
+            } catch (IOException e){
+                throw new RuntimeException(e);
+            }
+
+        }
+
+        public static String get(String key){
+            return PROPERTIES.getProperty(key);
+        }
+
+
+    }
+
+
+    ========== ./src/main/java/org/example/util/ApiMessages.java ==========
+
+    package org.example.util;
+
+    public final class ApiMessages {
+
+            private ApiMessages() {
+            }
+
+            public static final String BAD_REQUEST = "Неверный запрос.";
+            public static final String RESOURCE_NOT_FOUND = "Ресурс не найден.";
+            public static final String INCORRECT_PATH = "Неверный путь.";
+            public static final String CURRENCY_NOT_FOUND = "Валюта не найдена.";
+            public static final String CURRENCY_ALREADY_EXISTS = "Валюта с таким кодом уже существует.";
+
+    }
+
+
+    ========== ./src/main/java/org/example/dao/ExchangeRateDAO.java ==========
+
+    package org.example.dao;
+
+    import com.google.gson.Gson;
+    import org.example.model.Currency;
+    import org.example.model.ExchangeRate;
+    import org.example.util.ConnectionManager;
+
+    import java.io.PrintWriter;
+    import java.sql.PreparedStatement;
+    import java.sql.ResultSet;
+    import java.sql.SQLException;
+    import java.util.ArrayList;
+    import java.util.List;
+    import java.util.Optional;
+
+    public class ExchangeRateDAO{
+
+        private static final ExchangeRateDAO INSTANCE = new ExchangeRateDAO();
+        public static final String FIND_ALL = """
+                SELECT
+                    er.id AS exchange_rate_id,
+                    bc.id AS base_currency_id,
+                    bc.fullname AS base_currency_name,
+                    bc.code AS base_currency_code,
+                    bc.sign AS base_currency_sign,
+                    tc.id AS target_currency_id,
+                    tc.fullname AS target_currency_name,
+                    tc.code AS target_currency_code,
+                    tc.sign AS target_currency_sign,
+                    er.rate
+                FROM exchange_rates er
+                         JOIN currencies bc
+                              ON er.base_currency_id = bc.id
+                         JOIN currencies tc
+                              ON er.target_currency_id = tc.id;
+                """;
+        public static final String FIND_EXCHANGE_RATES_BY_CODE = """
+                SELECT
+                    er.id AS exchange_rate_id,
+                    bc.id AS base_currency_id,
+                    bc.fullname AS base_currency_name,
+                    bc.code AS base_currency_code,
+                    bc.sign AS base_currency_sign,
+                    tc.id AS target_currency_id,
+                    tc.fullname AS target_currency_name,
+                    tc.code AS target_currency_code,
+                    tc.sign AS target_currency_sign,
+                    er.rate
+                FROM exchange_rates er
+                         JOIN currencies bc
+                              ON er.base_currency_id = bc.id
+                         JOIN currencies tc
+                              ON er.target_currency_id = tc.id
+                WHERE bc.code = ?
+                AND tc.code = ?;
+        """;
+        private ExchangeRateDAO() {
+
+        }
+
+        public static ExchangeRateDAO getInstance() {
+            return  INSTANCE;
+        }
+
+        public List<ExchangeRate> findAll() {
+            List<ExchangeRate> exchangeRates = new ArrayList<>();
+            try (var connection = ConnectionManager.get();
+            var preparedStatement = connection.prepareStatement(FIND_ALL);
+            var resultSet = preparedStatement.executeQuery()) {
             while (resultSet.next()) {
-                currencies.add(buildCurrency(resultSet));
+                exchangeRates.add(buildExchangeRate(resultSet));
             }
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+            return exchangeRates;
         }
-        return currencies;
-    }
-
-    public Optional<Currency> findByCode(String code) {
-        try (var connection = ConnectionManager.get();
-             var preparedStatement = connection.prepareStatement(FIND_BY_CODE)) {
-
-            preparedStatement.setString(1, code);
-
-            try (var resultSet = preparedStatement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(buildCurrency(resultSet));
+        public Optional<ExchangeRate> findByCodes(String baseCurrencyCode, String targetCurrencyCode) {
+            try (var connection = ConnectionManager.get();
+            var preparedStatement = connection.prepareStatement(FIND_EXCHANGE_RATES_BY_CODE)){
+            preparedStatement.setString(1,baseCurrencyCode);
+            preparedStatement.setString(2,targetCurrencyCode);
+                try (var resultSet = preparedStatement.executeQuery()) {
+                    if (resultSet.next()) {
+                        return Optional.of(buildExchangeRate(resultSet));
+                    }
                 }
-                return Optional.empty();
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
             }
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
+            return Optional.empty();
         }
+
+            private ExchangeRate buildExchangeRate(ResultSet resultSet) throws SQLException {
+
+                Currency baseCurrency = new Currency(
+                        resultSet.getInt("base_currency_id"),
+                        resultSet.getString("base_currency_code"),
+                        resultSet.getString("base_currency_name"),
+                        resultSet.getString("base_currency_sign")
+                );
+
+                Currency targetCurrency = new Currency(
+                        resultSet.getInt("target_currency_id"),
+                        resultSet.getString("target_currency_code"),
+                        resultSet.getString("target_currency_name"),
+                        resultSet.getString("target_currency_sign")
+                );
+
+                return new ExchangeRate(
+                        resultSet.getInt("exchange_rate_id"),
+                        baseCurrency,
+                        targetCurrency,
+                        resultSet.getBigDecimal("rate")
+                );
+            }
+
+
+
+
     }
 
-    public Currency save(Currency currency){
-        try (Connection connection = ConnectionManager.get();
-             PreparedStatement preparedStatement = connection.prepareStatement(INSERT_CURRENCY, Statement.RETURN_GENERATED_KEYS)) {
-            preparedStatement.setString(1, currency.getCode());
-            preparedStatement.setString(2, currency.getFullname());
-            preparedStatement.setString(3, currency.getSign());
-            preparedStatement.executeUpdate();
 
-            try (ResultSet generatedKeys = preparedStatement.getGeneratedKeys()) {
-                if(!generatedKeys.next()) {
-                    throw new SQLException("Id not generated.");
+
+
+    ========== ./src/main/java/org/example/dao/CurrencyDAO.java ==========
+
+    package org.example.dao;
+
+    import org.example.model.Currency;
+    import org.example.util.ConnectionManager;
+
+    import java.sql.*;
+    import java.util.ArrayList;
+    import java.util.List;
+    import java.util.Optional;
+
+    public class CurrencyDAO {
+
+        private static final CurrencyDAO INSTANCE = new CurrencyDAO();
+
+        public static final String FIND_ALL = """
+                SELECT *
+                FROM currencies;
+                """;
+
+        public static final String FIND_BY_CODE = """
+                SELECT *
+                FROM currencies
+                WHERE code = ?;
+                """;
+
+        public static final String INSERT_CURRENCY = """
+                INSERT INTO currencies(code, fullname, sign)
+                VALUES (?, ?, ?);
+                """;
+
+        private CurrencyDAO() {
+        }
+
+
+        public boolean isCurrencyExists(Currency currency) {
+            try (var connection = ConnectionManager.get()) {
+
+                try (var statement = connection.prepareStatement(FIND_BY_CODE)) {
+                    statement.setString(1, currency.getCode());
+
+                    try (var resultSet = statement.executeQuery()) {
+                        return resultSet.next();
+                    }
                 }
-                int id = generatedKeys.getInt("id");
-                return new Currency(id, currency.getCode(), currency.getFullname(), currency.getSign());
+
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
             }
+        }
 
 
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
+        public List<Currency> findAll() {
+            List<Currency> currencies = new ArrayList<>();
+            try (var connection = ConnectionManager.get();
+                 var preparedStatement = connection.prepareStatement(FIND_ALL);
+                 var resultSet = preparedStatement.executeQuery()) {
+
+                while (resultSet.next()) {
+                    currencies.add(buildCurrency(resultSet));
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+            return currencies;
+        }
+
+        public Optional<Currency> findByCode(String code) {
+            try (var connection = ConnectionManager.get();
+                 var preparedStatement = connection.prepareStatement(FIND_BY_CODE)) {
+
+                preparedStatement.setString(1, code);
+
+                try (var resultSet = preparedStatement.executeQuery()) {
+
+                    if (resultSet.next()) {
+                        return Optional.of(buildCurrency(resultSet));
+                    }
+                    return Optional.empty();
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        public Currency save(Currency currency) {
+            try (Connection connection = ConnectionManager.get();
+                 PreparedStatement preparedStatement = connection.prepareStatement(INSERT_CURRENCY, Statement.RETURN_GENERATED_KEYS)) {
+                preparedStatement.setString(1, currency.getCode());
+                preparedStatement.setString(2, currency.getFullname());
+                preparedStatement.setString(3, currency.getSign());
+                preparedStatement.executeUpdate();
+
+                try (ResultSet generatedKeys = preparedStatement.getGeneratedKeys()) {
+                    if (!generatedKeys.next()) {
+                        throw new SQLException("Id not generated.");
+                    }
+                    int id = generatedKeys.getInt("id");
+                    return new Currency(id, currency.getCode(), currency.getFullname(), currency.getSign());
+                }
+
+
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+
+        private Currency buildCurrency(ResultSet resultSet) throws SQLException {
+            return new Currency(
+                    resultSet.getInt("id"),
+                    resultSet.getString("code"),
+                    resultSet.getString("fullname"),
+                    resultSet.getString("sign")
+            );
+        }
+
+        public static CurrencyDAO getInstance() {
+            return INSTANCE;
         }
     }
 
+    ========== ./src/main/java/org/example/model/Currency.java ==========
 
-    private Currency buildCurrency(ResultSet resultSet) throws SQLException {
-        return new Currency(
-                resultSet.getInt("id"),
-                resultSet.getString("code"),
-                resultSet.getString("fullname"),
-                resultSet.getString("sign")
-        );
+    package org.example.model;
+
+    public class Currency {
+        private int id;
+        private String code;
+        private String fullname;
+        private String sign;
+
+        public Currency(int id, String code, String fullname, String sign) {
+            this.id = id;
+            this.code = code;
+            this.fullname = fullname;
+            this.sign = sign;
+        }
+
+        public Currency() {
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public void setId(int id) {
+            this.id = id;
+        }
+
+        public String getCode() {
+            return code;
+        }
+
+        public void setCode(String code) {
+            this.code = code;
+        }
+
+        public String getFullname() {
+            return fullname;
+        }
+
+        public void setFullname(String fullname) {
+            this.fullname = fullname;
+        }
+
+        public String getSign() {
+            return sign;
+        }
+
+        public void setSign(String sign) {
+            this.sign = sign;
+        }
+
+
+
     }
 
-    public static CurrencyDAO getInstance() {
-        return INSTANCE;
+
+    ========== ./src/main/java/org/example/model/ExchangeRate.java ==========
+
+    package org.example.model;
+
+    import java.math.BigDecimal;
+
+    public class ExchangeRate {
+
+        private int id;
+        private Currency baseCurrency;
+        private Currency targetCurrency;
+        private BigDecimal rate;
+
+        public ExchangeRate(int id, Currency baseCurrency,
+                            Currency targetCurrency, BigDecimal rate) {
+            this.id = id;
+            this.baseCurrency = baseCurrency;
+            this.targetCurrency = targetCurrency;
+            this.rate = rate;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public Currency getBaseCurrency() {
+            return baseCurrency;
+        }
+
+        public Currency getTargetCurrency() {
+            return targetCurrency;
+        }
+
+        public BigDecimal getRate() {
+            return rate;
+        }
     }
-}
-
-========== ./src/main/java/org/example/dao/Dao.java ==========
-
-package org.example.dao;
-
-import java.util.List;
-
-public interface Dao<K, T> {
-    List<T> findAll();
-
-
-}
-
-
-========== ./src/main/java/org/example/model/Currency.java ==========
-
-package org.example.model;
-
-public class Currency {
-    private int id;
-    private String code;
-    private String fullname;
-    private String sign;
-
-    public Currency(int id, String code, String fullname, String sign) {
-        this.id = id;
-        this.code = code;
-        this.fullname = fullname;
-        this.sign = sign;
-    }
-    public Currency(String code, String fullname, String sign) {
-        this.id = -1;
-        this.code = code;
-        this.fullname = fullname;
-        this.sign = sign;
-    }
-
-    public Currency() {
-    }
-
-    public int getId() {
-        return id;
-    }
-
-    public void setId(int id) {
-        this.id = id;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public void setCode(String code) {
-        this.code = code;
-    }
-
-    public String getFullname() {
-        return fullname;
-    }
-
-    public void setFullname(String fullname) {
-        this.fullname = fullname;
-    }
-
-    public String getSign() {
-        return sign;
-    }
-
-    public void setSign(String sign) {
-        this.sign = sign;
-    }
-
-    @Override
-    public String toString() {
-        return "Currency{" +
-                "id=" + id +
-                ", code='" + code + '\'' +
-                ", fullname='" + fullname + '\'' +
-                ", sign='" + sign + '\'' +
-                '}';
-    }
-
-    public static Currency getEmpty(){
-        return new Currency(
-                -1,
-                "empty",
-                "empty",
-                "empty"
-        );
-    }
-}

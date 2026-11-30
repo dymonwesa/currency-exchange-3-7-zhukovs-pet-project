@@ -54,6 +54,12 @@ public class ExchangeRateDAO{
             WHERE bc.code = ?
             AND tc.code = ?;
     """;
+
+    public static final String INSERT_EXCHANGE_RATE = """
+        INSERT INTO exchange_rates(base_currency_id, target_currency_id, rate)
+        VALUES (?, ?, ?);
+        """;
+
     private ExchangeRateDAO() {
 
     }
