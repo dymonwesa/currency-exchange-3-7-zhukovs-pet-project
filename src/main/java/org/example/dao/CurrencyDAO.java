@@ -82,7 +82,7 @@ public class CurrencyDAO {
         }
     }
 
-    public Currency save(Currency currency) {
+    public Currency save(Currency currency)  throws SQLException{
         try (Connection connection = ConnectionManager.get();
              PreparedStatement preparedStatement = connection.prepareStatement(INSERT_CURRENCY, Statement.RETURN_GENERATED_KEYS)) {
             preparedStatement.setString(1, currency.getCode());
@@ -97,10 +97,6 @@ public class CurrencyDAO {
                 int id = generatedKeys.getInt("id");
                 return new Currency(id, currency.getCode(), currency.getFullname(), currency.getSign());
             }
-
-
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
         }
     }
 
